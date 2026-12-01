@@ -60,7 +60,11 @@ const SITE = {
     materials:   { value: "5",      unit: "종 이상",  label: "탄소강·스테인리스·알루미늄·황동·플라스틱" }, // LLM 추정 — 실제 값 확인 필요
   },
 
-  // 설비 카드. 확실한 사양만 적습니다(비워 두면 안 보임). 줄을 더하거나 빼도 됩니다.
+  // 작업장 사진. 실제로 찍은 사진만 넣습니다(AI 그림 금지). 비어 있으면 '작업장' 구역이 통째로 숨겨집니다.
+  //   예: { src: "assets/photo/shop1.jpg", caption: "선반 앞" }  — 가로 3:2 사진이 가장 잘 맞습니다.
+  photos: [],
+
+  // 설비 명판. 확실한 사양만 적습니다(비워 두면 안 보임). 줄을 더하거나 빼도 됩니다.
   //   kind = 종류, model = 모델, ctrl = 제어기, does = 하는 일, count = 대수(모르면 ""), photo = 실제 사진 경로(없으면 "")
   equipment: [
     { kind: "CNC 선반",   model: "두산 Lynx 220", ctrl: "화낙", does: "샤프트·부싱·핀 같은 둥근 부품", count: "", photo: "" },
@@ -118,7 +122,7 @@ function applySite() {
     list.innerHTML = "";
     SITE.equipment.forEach((m) => {
       const li = document.createElement("li");
-      li.className = "machine";
+      li.className = m.ctrl ? "machine" : "machine machine-plain";   // 제어기가 없는 줄(측정 도구)은 명판 대신 한 줄로
       if (m.photo) {
         const img = document.createElement("img");
         img.src = m.photo; img.alt = m.model + " 사진"; img.loading = "lazy";
@@ -139,6 +143,23 @@ function applySite() {
       li.appendChild(dl);
       list.appendChild(li);
     });
+  }
+
+  // 작업장 사진: 있으면 구역을 보이고, 없으면 숨긴 채로 둠
+  const shop = document.getElementById("shop");
+  const photoList = document.getElementById("photoList");
+  const photos = (SITE.photos || []).filter((p) => p && p.src);
+  if (shop && photoList) {
+    photoList.innerHTML = "";
+    photos.forEach((p) => {
+      const fig = document.createElement("figure");
+      const img = document.createElement("img");
+      img.src = p.src; img.alt = p.caption || "삼일정밀 작업장 사진"; img.loading = "lazy";
+      fig.appendChild(img);
+      if (p.caption) { const cap = document.createElement("figcaption"); cap.textContent = p.caption; fig.appendChild(cap); }
+      photoList.appendChild(fig);
+    });
+    shop.hidden = photos.length === 0;
   }
 
   // 수치 묶음 (SITE.numbers) — <dl data-nums="키,키"> 와 <b data-num-inline="키">
@@ -271,7 +292,7 @@ function setupScroll() {
       bar.classList.toggle("show", y > 400 && !atContact);
     }
 
-    const pos = y + window.innerHeight * 0.35;
+    const pos = y + window.innerHeight * 0.5;   // 작업 창 공정 기준선과 같게
     let current = null;
     sections.forEach((s) => { if (s.offsetTop <= pos) current = s.id; });
     links.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + current && !a.classList.contains("nav-cta")));
@@ -279,15 +300,7 @@ function setupScroll() {
   window.addEventListener("scroll", onScroll, { passive: true });
   onScroll();
 
-  const targets = document.querySelectorAll(".pillar-img, .pillar-copy, .sim, .machine, .quote-form, .work-card, .faq-list, .flow li");
-  if ("IntersectionObserver" in window) {
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach((en) => {
-        if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
-      });
-    }, { rootMargin: "0px 0px -40px 0px" });
-    targets.forEach((t) => { t.classList.add("reveal"); io.observe(t); });
-  }
+  // 스크롤하면 떠오르는 효과는 2026-12-01 도면 시트판에서 걷어냄
 }
 
 /* 4) 견적 문의 폼 */
@@ -350,6 +363,12 @@ function buildMailto(form) {
 async function submitForm(form) {
   const status = document.getElementById("formStatus");
   status.classList.remove("error");
+  // 의뢰서 도장: 다 적어서 넘어가면 찍힘 (메일 방식은 '작성 완료', 폼 서비스로 실제 받으면 '접수')
+  const stamp = (word) => {
+    const el = document.querySelector("#formStamp i");
+    if (el) el.textContent = word;
+    form.classList.remove("stamped"); void form.offsetWidth; form.classList.add("stamped");
+  };
 
   // ----- 폼 서비스로 보내기 (Formspree 등: SITE.formEndpoint 가 있을 때) -----
   if (SITE.formEndpoint) {
@@ -363,6 +382,7 @@ async function submitForm(form) {
       if (!res.ok) throw new Error(res.status);
       status.textContent = "문의를 받았습니다. 도면을 살펴보고 연락드리겠습니다.";
       form.reset();
+      stamp("접수");
     } catch (e) {
       status.classList.add("error");
       status.textContent = "보내지 못했습니다. 전화나 메일로 문의해 주세요.";
@@ -374,6 +394,7 @@ async function submitForm(form) {
   const href = buildMailto(form);
   form.dataset.mailto = href;   // 확인용
   window.location.href = href;
+  stamp("작성 완료");
   status.innerHTML = "";
   status.append("메일이 열립니다. 도면 파일을 그 메일에 붙여서 보내 주세요. ");
   const a = document.createElement("a");
@@ -398,6 +419,7 @@ function setupForm() {
       status.classList.add("error");
       status.textContent = "필수 항목을 확인해 주세요.";
       delete form.dataset.mailto;
+      form.classList.remove("stamped");
       return;
     }
     submitForm(form);
@@ -428,8 +450,8 @@ setupForm();
 // ===== 2026-12-01 참고 사례 반영 =====
 (function enhance() {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const svg = document.getElementById("heroSvg");
-  if (svg && reduce && svg.pauseAnimations) svg.pauseAnimations();
+  // 움직임을 줄여 달라는 설정이면 가상 가공 그림을 멈춘 그림으로 바꿈 (첫 화면 도면은 CSS 가 멈춤)
+  if (reduce) document.querySelectorAll(".sim img[src$='.gif']").forEach((im) => { im.src = im.getAttribute("src").replace(/\.gif$/, ".webp"); });
 
   // 스크롤 진행 줄
   const bar = document.getElementById("scrollProgress");
@@ -446,9 +468,6 @@ setupForm();
   window.addEventListener("scroll", onScroll, { passive: true });
   onScroll();
 
-  // 작업 순서 칸이 차례로 나타나게
-  document.querySelectorAll(".flow").forEach((f) => [...f.children].forEach((li, i) => li.style.setProperty("--i", i)));
-
   const form = document.getElementById("quoteForm");
   const goForm = (focusId) => {
     if (!contact) return;
@@ -460,15 +479,15 @@ setupForm();
     }, reduce ? 0 : 700);
   };
 
-  // 해당되는 부품 카드 → 견적 칸 미리 채우기
+  // 해당되는 부품 줄 → 의뢰서 미리 채우기
   document.querySelectorAll("[data-prefill]").forEach((c) => {
-    const act = () => {
+    // 줄은 <a href="#contact"> 라서 키보드 Enter 도 click 으로 들어옵니다
+    c.addEventListener("click", (e) => {
+      e.preventDefault();
       const msg = document.getElementById("fMsg");
       if (msg) msg.value = c.dataset.prefill;
       goForm("fName");
-    };
-    c.addEventListener("click", act);
-    c.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act(); } });
+    });
   });
 
   // 빠른 견적: 연락처·부품만 적으면 견적 칸에 넘김
@@ -496,4 +515,129 @@ setupForm();
       if (e.dataTransfer && e.dataTransfer.files.length) { input.files = e.dataTransfer.files; input.dispatchEvent(new Event("change")); }
     });
   }
+})();
+
+// ===== 2026-12-01 공정판: 스크롤하면 작업 창의 소재가 공정 순서대로 깎임 =====
+// index.html 의 작업 창(#wpPanel) 그림은 기본이 '다 깎인 모습'입니다. 여기서 스크롤 위치에 맞춰
+// 소재 → 도면 올리기 → 선반·머시닝 나누기 → 공구 길 → 깎기 → 치수 순으로 바꿉니다.
+// 움직임 줄이기 설정이면 그림은 다 깎인 모습 그대로 두고 공정 이름만 바꿉니다.
+(function workpiece() {
+  const panel = document.getElementById("wpPanel");
+  const strip = document.getElementById("wpStrip");
+  if (!panel) return;
+  const svg = panel.querySelector("svg");
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // 구역 → 공정. step = 아래 공정 칸(소재,10..50)에서 몇 번째인지
+  const STAGES = [
+    { id: "hero",      op: "소재",    name: "둥근 쇠막대",  step: 0, cap: "소재를 척에 물렸습니다. 아래로 내리면 공정 순서대로 깎입니다." },
+    { id: "send",      op: "공정 10", name: "받기",         step: 1, cap: "받은 도면대로, 깎을 모양을 소재 위에 올립니다." },
+    { id: "fit",       op: "공정 20", name: "검토 · 견적",  step: 2, cap: "어디를 선반으로, 어디를 머시닝으로 깎을지 나눠 보고 값과 납기를 답합니다." },
+    { id: "sim",       op: "공정 30", name: "가상 가공",    step: 3, cap: "공구가 지나갈 길을 짜서 화면에서 먼저 깎아 봅니다." },
+    { id: "equipment", op: "공정 40", name: "가공",         step: 4, cap: "선반으로 단을 깎고, 머시닝센터로 옮겨 키홈을 냅니다." },
+    { id: "flow",      op: "공정 50", name: "측정 · 보냄",  step: 5, cap: "치수를 재서 확인한 뒤 보냅니다." },
+    { id: "faq",       op: "완성",    name: "예시 부품",    step: 6, cap: "예시 부품은 여기까지입니다. 치수는 설명용입니다." },
+    { id: "contact",   op: "다음",    name: "보내실 부품",  step: 6, cap: "다음 소재는 보내실 부품 차례입니다. 의뢰서를 적어 주세요." },
+  ].map((s) => Object.assign(s, { el: document.getElementById(s.id) })).filter((s) => s.el);
+
+  // 폰용 작은 그림: 작업 창 그림을 베껴 넣음 (자르기 틀 이름이 겹치지 않게 바꿈)
+  let mini = null;
+  if (strip) {
+    mini = svg.cloneNode(true);
+    mini.innerHTML = mini.innerHTML.replace(/wpA/g, "wpB");
+    mini.setAttribute("viewBox", "0 50 400 200");
+    mini.setAttribute("class", "wp-svg wp-mini");
+    strip.querySelector(".wps-art").appendChild(mini);
+  }
+  const views = [svg, mini].filter(Boolean).map((root) => {
+    const q = (c) => root.querySelector("." + c);
+    return { chuck: q("wp-chuck"), stock: q("wp-stock"), outline: q("wp-outline"), outrect: q("wp-outrect"), cutrect: q("wp-cutrect"),
+      slotrect: q("wp-slotrect"), call: q("wp-call"), path: q("wp-path"), pathrect: q("wp-pathrect"), vise: q("wp-vise"),
+      lathe: q("wp-lathe"), chip: q("wp-chip"), mill: q("wp-mill"), dims: q("wp-dims") };
+  });
+  const texts = [panel, strip].filter(Boolean).map((root) => ({
+    op: root.querySelector(".wp-op"), name: root.querySelector(".wp-name"), cap: root.querySelector(".wp-cap"),
+    steps: [...root.querySelectorAll(".wp-steps li")],
+  }));
+
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const STEP_Y = [125, 115, 105, 95];           // 지름마다 공구 날 높이 (오른쪽 끝부터 Ø20, Ø28, Ø36, Ø44)
+  const STEP_AT = [0.25, 0.5833, 0.8333, 1];    // 오른쪽 끝에서 얼마나 깎았을 때 다음 단으로 넘어가는지
+
+  function draw(s, t) {
+    let chuck = 1, stock = 1, out = 0, outW = 0, call = 0, path = 0, pathT = 0, c = 0, m = 0, vise = 0, dims = 0, lathe = 0, mill = 0;
+    if (s === 1) { out = 1; outW = clamp(t / 0.7); }
+    else if (s === 2) { out = 1; outW = 1; call = clamp(t / 0.35); }
+    else if (s === 3) { out = 1; outW = 1; call = 1 - clamp(t / 0.15); path = 1; pathT = clamp((t - 0.05) / 0.75); }
+    else if (s === 4) {
+      c = clamp(t / 0.55); out = c < 1 ? 1 : 0; path = 1 - clamp(t / 0.1); pathT = 1;
+      lathe = t < 0.6 ? 1 : 0;
+      const swap = clamp((t - 0.6) / 0.1);
+      chuck = stock = 1 - swap; vise = swap;
+      m = clamp((t - 0.72) / 0.23); mill = t > 0.7 && t < 0.97 ? 1 : 0;
+    }
+    else if (s === 5) { chuck = stock = 0; c = m = 1; vise = 1 - clamp(t / 0.15); dims = clamp((t - 0.1) / 0.3); }
+    else if (s >= 6) { chuck = stock = 0; c = m = 1; dims = 1; }
+
+    const seg = STEP_AT.findIndex((b) => c <= b);
+    const toolX = r1(370 - 300 * c), toolY = STEP_Y[seg < 0 ? 3 : seg];
+    views.forEach((v) => {
+      v.chuck.style.opacity = chuck; v.stock.style.opacity = stock; v.vise.style.opacity = vise;
+      v.outline.style.opacity = out; v.outrect.setAttribute("width", r1(308 * outW));
+      v.call.style.opacity = call;
+      v.path.style.opacity = path; v.pathrect.setAttribute("x", r1(390 - 326 * pathT)); v.pathrect.setAttribute("width", r1(326 * pathT));
+      v.cutrect.setAttribute("x", r1(372 - 304 * c)); v.cutrect.setAttribute("width", r1(304 * c));
+      v.slotrect.setAttribute("width", r1(50 * m));
+      v.lathe.style.opacity = lathe; v.lathe.setAttribute("transform", "translate(" + toolX + " " + toolY + ")");
+      v.chip.style.opacity = c > 0 && c < 1 ? 1 : 0;
+      v.chip.setAttribute("transform", "rotate(" + Math.round((c * 2600) % 50 - 25) + ")");
+      v.mill.style.opacity = mill; v.mill.setAttribute("transform", "translate(" + r1(226 + 38 * m) + " 122)");
+      v.dims.style.opacity = dims;
+    });
+  }
+
+  let lastStage = -1;
+  function label(s) {
+    if (s === lastStage) return;
+    lastStage = s;
+    let st = STAGES[s];
+    // 움직임 줄이기: 그림이 다 깎인 모습이라 첫 화면 글도 거기에 맞춤
+    if (reduce && s === 0) st = { op: "완성", name: "예시 부품", step: 6, cap: "소재를 받아 공정 순서대로 깎고, 재서 보냅니다. 아래 순서 그대로입니다." };
+    texts.forEach((tx) => {
+      if (tx.op) tx.op.textContent = st.op;
+      if (tx.name) tx.name.textContent = st.name;
+      if (tx.cap) tx.cap.textContent = st.cap;
+      tx.steps.forEach((li, i) => { li.classList.toggle("on", i === st.step); li.classList.toggle("done", i < st.step || st.step > 5); });
+    });
+  }
+
+  let lastKey = "";
+  function update() {
+    const vh = window.innerHeight;
+    const anchor = vh * 0.5;
+    const tops = STAGES.map((st) => st.el.getBoundingClientRect().top);
+    let s = 0;
+    for (let i = 0; i < tops.length; i++) if (tops[i] <= anchor) s = i;
+    const end = s + 1 < tops.length ? tops[s + 1] : tops[s] + STAGES[s].el.offsetHeight;
+    const t = clamp((anchor - tops[s]) / Math.max(1, end - tops[s]));
+    label(s);
+    if (!reduce) {
+      const key = s + ":" + t.toFixed(3);
+      if (key !== lastKey) { lastKey = key; draw(s, t); }
+    }
+    // 폰: 작업 창이 머리 위로 나가면 띠를 내리고, 의뢰서에 오면 치움
+    if (strip) {
+      const gone = panel.getBoundingClientRect().bottom < 70;
+      const contact = document.getElementById("contact");
+      const atForm = contact && contact.getBoundingClientRect().top < vh * 0.35;
+      strip.classList.toggle("show", gone && !atForm);
+    }
+  }
+
+  let queued = false;
+  const onScroll = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; update(); }); };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll);
+  update();
 })();
