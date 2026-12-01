@@ -1,0 +1,12 @@
+# 모든 검색 로봇 허용. 실제 주소로 올리면 아래 Sitemap 주소를 바꾸세요.
+User-agent: *
+Allow: /
+Disallow: /_backup_pre_edge/
+Disallow: /_backup_pre_fable_1111/
+Disallow: /_backup_pre_goal_1112/
+Disallow: /_backup_pre_logo3/
+Disallow: /_backup_pre_simple/
+Disallow: /_backup_pre_polish_1124/
+Disallow: /_shots/
+
+Sitemap: https://jaewonjung6446.github.io/samil-sales-site/sitemap.xml

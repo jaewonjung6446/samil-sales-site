@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 실제 주소(도메인)로 올리면 loc 를 바꾸세요. 네이버 서치어드바이저·구글 서치콘솔에 이 파일 주소를 제출합니다. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://jaewonjung6446.github.io/samil-sales-site/</loc>
+    <lastmod>2026-11-24</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>
